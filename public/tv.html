@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sketchy Crowd</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/style.css"></head>
+<body class="tv">
+<header><b class="logo">Sketchy Crowd</b><span id="where"></span><span id="roomtag"></span><span id="clock" hidden></span></header>
+<main id="stage"></main>
+<footer>
+  <svg id="etchy" viewBox="0 0 120 230" aria-label="Sketchy Etchy, the pencil host">
+    <path d="M30 34V22q0-16 30-16t30 16v12z" fill="#ff7fa5"/><path d="M74 7q16 3 16 15v12H74z" fill="#e65a85"/>
+    <path d="M28 34h64v20H28z" fill="#c9ced6"/><path d="M28 41h64M28 47h64" stroke="#8d94a1" stroke-width="2.5"/>
+    <path d="M30 54h60v112H30z" fill="#ff9f1c"/><path d="M74 54h16v112H74z" fill="#dd7a0a"/><path d="M30 54h13v112H30z" fill="#ffbd59"/>
+    <path d="M30 166q8 9 15 0 8 9 15 0 8 9 15 0 8 9 15 0L60 224z" fill="#f6d9ae"/><path d="M50 203l10 21 10-21q-10-6-20 0z" fill="#221c35"/>
+    <g class="eyes"><ellipse cx="47" cy="84" rx="11" ry="13" fill="#fff"/><ellipse cx="73" cy="84" rx="11" ry="13" fill="#fff"/><circle cx="50" cy="86" r="5" fill="#221c35"/><circle cx="76" cy="86" r="5" fill="#221c35"/></g>
+    <path d="M36 68l19 3M84 65l-19 5" stroke="#221c35" stroke-width="5" stroke-linecap="round"/>
+    <path d="M60 104q-6-8-22-2 8 8 22 5 14 3 22-5-16-6-22 2z" fill="#221c35"/><ellipse class="mouth" cx="60" cy="120" rx="11" ry="8" fill="#7a1030"/>
+    <path d="M60 148l-18-10v20zM60 148l18-10v20z" fill="#d6246e"/><circle cx="60" cy="148" r="5" fill="#a3124e"/>
+  </svg>
+  <p id="caption" aria-live="polite"></p>
+  <nav><button id="mute">Mute</button><button id="full">Full screen</button><button id="skip" hidden>Skip</button></nav>
+</footer>
+<div id="curtain"><h1 class="logo">Sketchy Crowd</h1><p>Turn your volume up. This screen is for everyone to watch.</p><button id="enter" class="big">Open the gallery</button></div>
+<div id="offline" hidden>Lost the connection. Trying again…</div>
+<script type="module" src="/tv.js"></script></body></html>

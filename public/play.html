@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Join Sketchy Crowd</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/style.css"></head>
+<body class="phone">
+<header><span id="who"></span><span id="clock" hidden></span></header>
+<main id="stage">
+  <form id="join" class="view">
+    <h1 class="logo">Sketchy Crowd</h1>
+    <label>Room code<input id="code" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="On the TV"></label>
+    <label>Your name<input id="name" maxlength="14" autocomplete="off" placeholder="14 letters max"></label>
+    <p id="error" role="alert"></p><button class="big">Join the game</button>
+    <a href="/tv">Hosting? Open the TV screen</a>
+  </form>
+  <section id="draw" class="view" hidden>
+    <p id="prompt"></p>
+    <canvas id="pad" width="1000" height="1000"></canvas>
+    <div id="inks" role="group" aria-label="Colors"></div>
+    <div id="tools"><button data-w="0" aria-label="Thin pen"><i></i></button><button data-w="1" aria-label="Medium pen"><i></i></button><button data-w="2" aria-label="Fat pen"><i></i></button><button id="undo">Undo</button><button id="clear">Clear</button></div>
+    <button id="done" class="big">I'm done</button>
+  </section>
+  <section id="info" class="view" hidden></section>
+</main>
+<div id="offline" hidden>Reconnecting…</div>
+<script type="module" src="/play.js"></script></body></html>

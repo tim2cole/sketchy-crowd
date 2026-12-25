@@ -1,0 +1,218 @@
+import { $, esc, face, paint, connect, store } from './shared.js';
+
+let state = null, art = [], gallery = [], left = 0, joinBase = location.origin, opened = false, screen = '', replay = 0, revealTimer;
+const stage = $('#stage');
+const player = id => state.players.find(p => p.id === id);
+
+const base = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)
+  ? fetch('/lan').then(r => r.json()).then(j => { joinBase = j.base; }).catch(() => {}) : Promise.resolve();
+
+const net = connect({
+  hello: () => ({ t: 'host', ...store.get('host') }),
+  status: ok => { $('#offline').hidden = ok; },
+  message: m => {
+    if (m.t === 'hosting') store.set('host', { code: m.code, key: m.key });
+    else if (m.t === 'state') { const prev = state; state = m; left = performance.now() + m.left; base.then(() => { if (state === m) { render(); sounds(prev, m); } }); }
+    else if (m.t === 'art') { art = m.strokes; base.then(drawArt); }
+    else if (m.t === 'gallery') { gallery = m.items; base.then(drawGallery); }
+    else if (m.t === 'say') speak(m);
+    else if (m.t === 'replaced') { net.stop(); hush(); $('#offline').textContent = 'This game is open on another screen.'; $('#offline').hidden = false; }
+  }
+});
+
+// ---- screens ----
+
+const chip = (p, cls = '') => `<span class="chip ${cls} ${p.on ? '' : 'off'}">${face(p)}${esc(p.name)}</span>`;
+
+function render() {
+  const s = state;
+  const key = s.phase + s.round + (s.art?.n ?? '');
+  const fresh = key !== screen;
+  screen = key;
+  $('#where').textContent = s.phase === 'lobby' || s.phase === 'intro' ? '' : `Round ${s.round} of ${s.settings.rounds}${s.double ? ', double points' : ''}${s.art ? `, drawing ${s.art.n} of ${s.art.of}` : ''}`;
+  $('#roomtag').textContent = s.phase === 'lobby' ? '' : `Room ${s.code}`;
+  $('#skip').hidden = ['lobby', 'final'].includes(s.phase);
+
+  if (s.phase === 'lobby') return lobby(fresh);
+  if (s.phase === 'intro') { if (fresh) stage.innerHTML = `<div class="center" style="display:grid"><h1>Meet your host</h1><div class="crew">${s.players.map(p => chip(p)).join('')}</div></div>`; return; }
+  if (s.phase === 'draw' || s.phase === 'collect') {
+    stage.innerHTML = `<div class="center" style="display:grid"><h1>${s.phase === 'draw' ? 'Draw your prompt!' : 'Pens down!'}</h1><div class="crew">${s.players.map(p => chip(p, p.done ? 'done' : '')).join('')}</div></div>`;
+    return;
+  }
+  if (s.art) return show(fresh);
+  const sorted = [...s.players].sort((a, b) => b.score - a.score), top = Math.max(1, sorted[0].score);
+  if (!fresh) return;
+  const list = html => `<div class="list ${sorted.length > 6 ? 'two' : ''}" style="--n:${sorted.length > 6 ? Math.ceil(sorted.length / 2) : sorted.length}">${html}</div>`;
+  if (s.phase === 'scores') {
+    stage.innerHTML = `<div class="board"><h2>Scores so far</h2>${list(sorted.map(p => `<div class="row">${face(p)}<span>${esc(p.name)}</span><div class="bar" style="background:${esc(p.color)};width:${p.score / top * 100}%">${p.score}</div></div>`).join(''))}</div>`;
+  } else if (s.phase === 'final') {
+    const win = sorted.filter(p => p.score === sorted[0].score);
+    stage.innerHTML = `<div class="finale"><div class="left"><div class="champ">${win.slice(0, 2).map(face).join('')}<h1>${win.length > 2 ? `A ${win.length}-way tie!` : win.map(p => esc(p.name)).join(' and ') + (win.length > 1 ? ' win!' : ' wins!')}</h1></div>${list(sorted.map(p => `<div class="row">${face(p)}<span>${esc(p.name)}</span><b>${p.score}</b></div>`).join(''))}<button class="big" id="again">Play again</button></div><div class="wall"></div></div>`;
+    $('#again').onclick = () => net.send({ t: 'again' });
+    drawGallery();
+  }
+}
+
+function lobby(fresh) {
+  const s = state, url = `${joinBase}/?code=${s.code}`, on = s.players.filter(p => p.on).length;
+  if (fresh || !$('.lobby')) {
+    stage.innerHTML = `<div class="lobby"><div class="ticket">On your phone, go to<br><u>${esc(joinBase.replace(/^https?:\/\//, ''))}</u><img alt="QR code to join" src="/qr.svg?d=${encodeURIComponent(url)}">and enter<div class="code">${esc(s.code)}</div></div>
+      <div class="side"><h2 id="count"></h2><div class="crew"></div><div class="sets">
+      <label>Rounds<select id="rounds"><option>1</option><option>2</option><option>3</option></select></label>
+      <label>Drawing time<select id="secs"><option value="50">50 seconds</option><option value="80">80 seconds</option><option value="120">2 minutes</option></select></label>
+      <label>Etchy's voice<select id="voice"></select></label></div><button class="big" id="go">Start the game</button></div></div>`;
+    $('#rounds').onchange = $('#secs').onchange = () => net.send({ t: 'settings', rounds: +$('#rounds').value, drawSeconds: +$('#secs').value });
+    $('#go').onclick = () => net.send({ t: 'start' });
+    $('.crew').onclick = e => { const b = e.target.closest('[data-id]'); if (b) net.send({ t: 'kick', id: b.dataset.id }); };
+    $('#voice').onchange = e => { store.set('voice', e.target.value, localStorage); speak({ text: "This is my voice now. I sound expensive." }); };
+    voiceMenu();
+  }
+  $('#rounds').value = s.settings.rounds; $('#secs').value = s.settings.drawSeconds;
+  $('#count').textContent = on ? `${on} ${on === 1 ? 'artist' : 'artists'} in the room` : 'Waiting for artists';
+  $('.crew').innerHTML = s.players.map(p => `<button class="chip" data-id="${esc(p.id)}" title="Remove ${esc(p.name)}">${face(p)}${esc(p.name)}</button>`).join('');
+  $('#go').disabled = on < s.minPlayers;
+  $('#go').textContent = on < s.minPlayers ? `Need ${s.minPlayers - on} more to start` : 'Start the game';
+}
+
+function show(fresh) {
+  const s = state, a = s.art, artist = player(a.artist);
+  if (fresh || !$('.show')) {
+    const lone = s.phase === 'present';
+    const keep = $('.frame canvas'); // same picture carries across guess and reveal
+    stage.innerHTML = `<div class="show ${lone ? 'solo' : ''}"><div class="frame"><canvas width="1000" height="1000"></canvas></div>${lone ? '' : '<div class="opts"></div>'}</div>`;
+    if (keep && !lone) { $('.frame canvas').replaceWith(keep); }
+    else drawArt();
+    clearTimeout(revealTimer);
+    if (s.phase === 'reveal') {
+      const by = i => a.picks.filter(p => p[1] === i).map(p => player(p[0])).filter(Boolean);
+      $('.opts').innerHTML = `<h2>By ${esc(artist?.name ?? 'someone')}</h2>` + a.options.map((o, i) => `<div class="opt ${i === a.answer ? 'right' : ''}">${esc(o)}<span class="who">${by(i).map(face).join('')}</span></div>`).join('')
+        + `<div class="gains">${a.gains.map(([id, g]) => { const p = player(id); return p ? `<span class="chip">${face(p)}+${g}</span>` : ''; }).join('')}</div>`;
+      revealTimer = setTimeout(() => { $('.opts')?.classList.add('shown'); a.gains.length ? tune([523, 659, 784, 1047]) : tune([300, 250, 200]); }, 2600);
+    }
+  }
+  if (s.phase === 'guess') {
+    const waiting = s.players.filter(p => p.on && p.id !== a.artist);
+    $('.opts').innerHTML = `<h2>What did ${esc(artist?.name ?? 'someone')} draw?</h2>` + a.options.map(o => `<div class="opt">${esc(o)}</div>`).join('') + `<div class="waiting">${waiting.map(p => `<span class="${p.done ? 'in' : ''}">${face(p)}</span>`).join('')}</div>`;
+  }
+}
+
+function drawArt() {
+  const c = $('.frame canvas');
+  cancelAnimationFrame(replay);
+  if (!c) return;
+  if (state.phase !== 'present') return paint(c, art);
+  const total = art.reduce((n, s) => n + s.p.length / 2, 0), t0 = performance.now(), ms = 4200;
+  const tick = () => {
+    const k = Math.min(1, (performance.now() - t0) / ms);
+    paint(c, art, k < 1 ? total * k : Infinity);
+    if (k < 1) replay = requestAnimationFrame(tick);
+  };
+  tick();
+}
+
+function drawGallery() {
+  const w = $('.wall');
+  if (!w) return;
+  w.innerHTML = gallery.map(g => `<figure><canvas width="360" height="360"></canvas><figcaption>${esc(g.title)}<br>by ${esc(g.name)}, ${g.right} of ${g.of} got it</figcaption></figure>`).join('');
+  w.querySelectorAll('canvas').forEach((c, i) => paint(c, gallery[i].strokes));
+}
+
+let lastTick = -1;
+setInterval(() => {
+  const on = state && ['draw', 'guess'].includes(state.phase);
+  $('#clock').hidden = !on;
+  if (!on) return;
+  const n = Math.max(0, Math.ceil((left - performance.now()) / 1000));
+  $('#clock').textContent = n; $('#clock').classList.toggle('low', n <= 10);
+  if (n !== lastTick && n <= 5 && n > 0) tune([880], .05);
+  lastTick = n;
+}, 200);
+
+// ---- Etchy's voice ---- the browser's own speech, with captions either way
+
+const synth = window.speechSynthesis;
+let muted = store.get('muted', localStorage) ?? false, current = null, queued = null, talkTimer;
+const voices = () => (synth?.getVoices() ?? []).filter(v => /^en/i.test(v.lang));
+function voice() {
+  const all = voices(), saved = store.get('voice', localStorage);
+  return all.find(v => v.name === saved)
+    ?? ['Google UK English Male', 'Microsoft Ryan', 'Microsoft George', 'Daniel', 'Arthur'].map(n => all.find(v => v.name.startsWith(n))).find(Boolean)
+    ?? all.find(v => /GB/.test(v.lang)) ?? all[0];
+}
+function voiceMenu() {
+  const m = $('#voice'); if (!m) return;
+  const all = voices(), now = voice();
+  m.innerHTML = all.length ? all.map(v => `<option ${v === now ? 'selected' : ''}>${esc(v.name)}</option>`).join('') : '<option>Captions only on this device</option>';
+  m.disabled = !all.length;
+}
+synth?.addEventListener?.('voiceschanged', voiceMenu);
+
+function hush() { clearTimeout(talkTimer); current = null; synth?.cancel(); document.body.classList.remove('talking'); }
+function speak(m) {
+  if (!opened) { $('#caption').textContent = m.text; queued = m; return; } // browsers stay silent until someone clicks
+  hush();
+  // A few sentences at a time: captions stay readable, and Chrome cuts off long speeches.
+  const parts = [];
+  for (const x of m.text.match(/[^.!?]+[.!?]*\s*/g) ?? [m.text]) {
+    if (parts.length && (parts.at(-1) + x).length < 125) parts[parts.length - 1] += x; else parts.push(x);
+  }
+  const me = current = {};
+  document.body.classList.add('talking');
+  const next = () => {
+    clearTimeout(talkTimer);
+    if (current !== me) return;
+    const text = parts.shift()?.trim();
+    if (!text) {
+      document.body.classList.remove('talking');
+      current = null;
+      if (m.id) net.send({ t: 'said', id: m.id });
+      return;
+    }
+    $('#caption').textContent = text;
+    const v = voice(), reading = 900 + text.length * 55;
+    let over = false;
+    const finish = () => { if (!over) { over = true; next(); } };
+    me.finish = finish;
+    if (muted || !v) { talkTimer = setTimeout(finish, reading); return; }
+    const u = me.utterance = new SpeechSynthesisUtterance(text); // held so it isn't garbage collected mid-sentence
+    u.voice = v; u.lang = v.lang; u.rate = 1.05; u.pitch = .85;
+    u.onend = finish;
+    u.onerror = () => { if (current === me && !over) { clearTimeout(talkTimer); talkTimer = setTimeout(finish, reading); } };
+    synth.speak(u);
+    talkTimer = setTimeout(finish, 3000 + text.length * 100); // some browsers forget to say they finished
+  };
+  next();
+}
+
+const label = () => { $('#mute').textContent = muted ? 'Unmute' : 'Mute'; };
+$('#mute').onclick = () => { muted = !muted; store.set('muted', muted, localStorage); label(); if (muted) { synth?.cancel(); current?.finish(); } };
+label();
+$('#skip').onclick = () => { hush(); net.send({ t: 'skip' }); };
+$('#full').onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.().catch(() => {});
+
+// ---- sound effects ----
+
+let audio;
+function tune(notes, len = .12) {
+  if (!audio || muted) return;
+  notes.forEach((f, i) => {
+    const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + i * len;
+    o.type = 'triangle'; o.frequency.value = f;
+    g.gain.setValueAtTime(.18, t); g.gain.exponentialRampToValueAtTime(.001, t + len * 1.8);
+    o.connect(g).connect(audio.destination); o.start(t); o.stop(t + len * 2);
+  });
+}
+function sounds(a, b) {
+  if (!a) return;
+  if (b.phase === 'lobby' && b.players.length > a.players.length) tune([440, 660]);
+  else if (b.phase === a.phase && b.players.filter(p => p.done).length > a.players.filter(p => p.done).length) tune([700], .07);
+  else if (b.phase === 'final' && a.phase !== 'final') tune([523, 523, 523, 698, 880, 1047], .16);
+}
+
+$('#enter').onclick = () => {
+  opened = true;
+  $('#curtain').remove();
+  try { audio = new AudioContext(); } catch { /* no sound on this device */ }
+  if (queued) speak(queued);
+  else if (state?.phase === 'lobby') speak({ text: 'Get your phones out, artists. The code is on the screen.' });
+};
