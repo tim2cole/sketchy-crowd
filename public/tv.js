@@ -63,7 +63,7 @@ function lobby(fresh) {
   const s = state, url = `${joinBase}/?code=${s.code}`, on = s.players.filter(p => p.on).length;
   if (fresh || !$('.lobby')) {
     stage.innerHTML = `<div class="lobby"><div class="ticket">On your phone, go to<br><u>${esc(joinBase.replace(/^https?:\/\//, ''))}</u><img alt="QR code to join" src="/qr.svg?d=${encodeURIComponent(url)}">and enter<div class="code">${esc(s.code)}</div></div>
-      <div class="side"><h2 id="count"></h2><div class="crew"></div><p>3 rounds, 80 seconds to draw. The last round is worth double.</p><button class="big" id="go">Start the game</button></div></div>`;
+      <div class="side"><h2 id="count"></h2><div class="crew"></div><p>3 rounds, 60 seconds to draw. The last round is worth double.</p><button class="big" id="go">Start the game</button></div></div>`;
     $('#go').onclick = () => net.send({ t: 'start' });
     $('.crew').onclick = e => { const b = e.target.closest('[data-id]'); if (b) net.send({ t: 'kick', id: b.dataset.id }); };
   }

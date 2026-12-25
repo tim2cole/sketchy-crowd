@@ -5,7 +5,7 @@ import { makeNarrator, shuffle } from './narrator.js';
 export const MAX_PLAYERS = 12;
 const MIN_PLAYERS = 2;
 const ROUNDS = 3;
-const DRAW_MS = 80000;
+const DRAW_MS = 60000;
 const OPTIONS = 4;
 const GUESS_MS = 25000;
 const COLORS = ['#e4342b', '#1769d2', '#12894a', '#8a3fc4', '#d9480f', '#0c8599', '#c2255c', '#5c4a1f', '#364fc7', '#5c940d', '#862e9c', '#343a40'];
