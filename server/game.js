@@ -270,7 +270,7 @@ export class Game {
     if (this.art && ['present', 'reveal'].includes(phase)) this.sendArt();
     this.pendingLine = this.speak(parts);
     const letters = parts.reduce((n, p) => n + p.text.length, 0);
-    this.timer = setTimeout(next, Math.max(minMs, 5000 + letters * 130) * this.scale);
+    this.timer = setTimeout(next, Math.max(minMs, 5000 + letters * 220) * this.scale);
   }
 
   said(id) {

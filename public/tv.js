@@ -127,7 +127,28 @@ setInterval(() => {
   lastTick = n;
 }, 200);
 
-// ---- Etchy's voice ---- recorded clips, so he sounds the same on every screen. Captions always show.
+// ---- Etchy's voice ---- Apple's "Jester", spoken live, wherever this device has it. Everywhere else,
+// recorded clips. Captions always show.
+
+const synth = window.speechSynthesis;
+let jesterBroken = false;
+const jester = () => jesterBroken ? null : (synth?.getVoices() ?? []).find(v => /^Jester\b/i.test(v.name) || /\.Hysterical$/i.test(v.voiceURI)); // Hysterical: its old name
+jester(); // some browsers only load their voices once asked
+/** Resolves true once Jester has said it, or false if he never made a sound. */
+function perform(voice, text, me) {
+  return new Promise(resolve => {
+    let started = false, timer;
+    const done = ok => { clearTimeout(timer); resolve(ok); };
+    const u = me.utterance = new SpeechSynthesisUtterance(text); // held so it isn't garbage collected mid-sentence
+    u.voice = voice; u.lang = voice.lang; u.rate = 1.05; u.pitch = .85;
+    u.onstart = () => { started = true; clearTimeout(timer); timer = setTimeout(() => done(true), 5000 + text.length * 200); }; // some browsers forget to say they finished
+    u.onend = () => done(true);
+    u.onerror = () => done(started);
+    me.stop = () => { synth.cancel(); done(true); };
+    timer = setTimeout(() => { synth.cancel(); done(false); }, 4000);
+    synth.speak(u);
+  });
+}
 
 let audio, muted = store.get('muted', localStorage) ?? false, current = null, queued = null;
 const clips = new Map(); // clip id -> promise of decoded audio, or null if it can't be had
@@ -147,10 +168,17 @@ async function speak(m) {
   hush();
   const me = current = {};
   music();
-  if (audio && !muted) for (const p of m.parts) p.clips.forEach(clip); // fetch ahead
+  if (audio && !muted && !jester()) for (const p of m.parts) p.clips.forEach(clip); // fetch ahead
   for (const part of m.parts) {
     $('#caption').textContent = part.text;
     document.body.classList.add('talking');
+    const voice = !muted && jester();
+    if (voice) {
+      const ok = await perform(voice, part.text, me);
+      if (current !== me) return;
+      if (ok) continue;
+      jesterBroken = true; // use the recordings from here on
+    }
     let heard = 0;
     for (const id of part.clips) {
       if (!audio || muted) break;

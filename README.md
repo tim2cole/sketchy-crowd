@@ -27,7 +27,7 @@ If phones can't connect, allow Node.js through the computer's firewall, and avoi
 - Lobby music: an original tune, written as code in `tools/music.py`.
 - Prompts: `server/prompts.js`. Each line is a set of similar prompts; the wrong answers come from the same line.
 - Etchy's jokes: `server/narrator.js`.
-- Etchy's voice is recorded, in `public/voice`, so he sounds the same on every device. Each line and prompt has its own clip. Player names appear in his captions but aren't spoken.
+- Etchy's voice is Jester, a voice built into Apple devices, so run the TV screen on a Mac to hear it. Other devices play the recordings in `public/voice`, one clip for each line and prompt. Those can't say player names; the captions show them.
 - After changing a prompt or a joke, record the new clips with `tools/record.py` (instructions inside). `npm test` fails if any are missing. Without a clip, that line shows as a caption only.
 
 ## Play over the internet, on Cloudflare
