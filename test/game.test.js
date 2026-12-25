@@ -111,10 +111,17 @@ test('bad drawings are rejected or clamped', () => {
   assert.deepEqual(cleanStrokes([{ c: 1, w: 0, p: [-5, 2000], z: 1 }]), [{ c: 1, w: 0, p: [0, 1000] }]);
 });
 
-test('a game is always 3 rounds', () => {
-  const g = new Game('TEST');
-  g.hostMessage({ t: 'settings', rounds: 1 });
+test('a game is always 3 rounds of 80 seconds', () => {
+  const { g, tv } = room(['Ann', 'Bob'], {});
   assert.equal(g.rounds, 3);
+  g.start();
+  for (let r = 1; r <= 3; r++) {
+    skipTo(g, 'draw');
+    assert.equal(g.round, r);
+    assert.equal(tv.state.total, 80000);
+    skipTo(g, r < 3 ? 'scores' : 'final');
+  }
+  g.destroy();
 });
 
 test('every line and prompt has a recording, and none are left over', () => {

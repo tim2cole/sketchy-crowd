@@ -17,7 +17,7 @@ If phones can't connect, allow Node.js through the computer's firewall, and avoi
 
 ## How a round goes
 
-- Everyone draws a different secret prompt at the same time.
+- Everyone draws a different secret prompt at the same time, with 80 seconds on the clock.
 - Each drawing is replayed on the TV. Everyone except the artist picks from 4 options.
 - A right guess scores 500 to 1000, faster is better. The artist scores up to 1000, depending on how many people got it.
 - A game is 3 rounds, and the last is worth double. It ends with a gallery of every drawing.

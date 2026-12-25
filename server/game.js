@@ -5,6 +5,7 @@ import { makeNarrator, shuffle } from './narrator.js';
 export const MAX_PLAYERS = 12;
 const MIN_PLAYERS = 2;
 const ROUNDS = 3;
+const DRAW_MS = 80000;
 const OPTIONS = 4;
 const GUESS_MS = 25000;
 const COLORS = ['#e4342b', '#1769d2', '#12894a', '#8a3fc4', '#d9480f', '#0c8599', '#c2255c', '#5c4a1f', '#364fc7', '#5c940d', '#862e9c', '#343a40'];
@@ -24,7 +25,6 @@ export class Game {
     this.host = null;
     this.players = [];
     this.rounds = rounds;
-    this.settings = { drawSeconds: 80 };
     this.phase = 'lobby';
     this.round = 0;
     this.usedPrompts = new Set();
@@ -95,10 +95,6 @@ export class Game {
       case 'again': return this.again();
       case 'skip': if (!['lobby', 'final'].includes(this.phase)) this.next?.(); return;
       case 'said': return this.said(m.id);
-      case 'settings':
-        if (this.phase !== 'lobby') return;
-        if ([50, 80, 120].includes(m.drawSeconds)) this.settings.drawSeconds = m.drawSeconds;
-        return this.broadcast();
       case 'kick': {
         const p = this.players.find(x => x.id === m.id);
         if (this.phase !== 'lobby' || !p) return;
@@ -186,9 +182,9 @@ export class Game {
       this.assign.set(p, { player: p, answer, options, strokes: [], done: false, picks: new Map() });
     }
     this.someoneFinished = false;
-    this.timed('draw', this.settings.drawSeconds * 1000, () => this.collect());
+    this.timed('draw', DRAW_MS, () => this.collect());
     this.speak([...lead, ...this.say('draw')]);
-    this.hurry = setTimeout(() => this.speak(this.say('hurry')), (this.settings.drawSeconds - 20) * 1000 * this.scale);
+    this.hurry = setTimeout(() => this.speak(this.say('hurry')), (DRAW_MS - 20000) * this.scale);
   }
 
   collect() {
@@ -306,7 +302,7 @@ export class Game {
   sendState(conn, me) {
     const { phase, art } = this;
     const s = {
-      t: 'state', phase, code: this.code, round: this.round, rounds: this.rounds, settings: this.settings, minPlayers: MIN_PLAYERS,
+      t: 'state', phase, code: this.code, round: this.round, rounds: this.rounds, minPlayers: MIN_PLAYERS,
       double: this.multiplier === 2, left: Math.max(0, this.deadline - Date.now()), total: this.total,
       players: this.players.map(p => ({
         id: p.id, name: p.name, color: p.color, face: p.face, score: p.score, on: !!p.conn,

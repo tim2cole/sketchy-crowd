@@ -8,7 +8,7 @@ body{background:var(--sun);color:var(--ink);font:700 18px/1.35 Nunito,system-ui,
 h1,h2,.logo,.big,#clock,.code{font-family:Titan,Nunito,sans-serif;font-weight:400;line-height:1.05;margin:0}
 p{margin:0}
 button{font:inherit;font-weight:800;color:inherit;background:var(--paper);border:3px solid var(--ink);border-radius:14px;min-height:46px;padding:6px 16px;cursor:pointer}
-button:focus-visible,input:focus-visible,select:focus-visible{outline:4px solid var(--hot);outline-offset:2px}
+button:focus-visible,input:focus-visible{outline:4px solid var(--hot);outline-offset:2px}
 button:disabled{opacity:.45;cursor:default}
 .big{font-size:1.5em;background:var(--ink);color:#fff;padding:14px 28px;box-shadow:0 6px 0 var(--hot)}
 .big:active{transform:translateY(4px);box-shadow:0 2px 0 var(--hot)}
@@ -39,8 +39,6 @@ button:disabled{opacity:.45;cursor:default}
 .chip{display:flex;align-items:center;gap:.5em;background:var(--paper);border:0;border-radius:2em;padding:.25em 1em .25em .3em;min-height:0;animation:pop .3s}
 .chip.off{opacity:.4}.chip.done{background:var(--ink);color:#fff}
 @keyframes pop{from{transform:scale(.4)}}
-.sets{display:flex;flex-wrap:wrap;gap:1em;align-items:end}.sets label{display:grid;gap:.2em}
-select{font:inherit;color:inherit;background:var(--paper);border:3px solid var(--ink);border-radius:.6em;padding:.45em;max-width:16em}
 .center{place-content:center;text-align:center;gap:1.6em;justify-items:center}.center h1{font-size:5.5em;text-wrap:balance}.center .crew{justify-content:center;min-height:0;font-size:1.3em}
 .show{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2em;align-items:center;justify-content:center}
 .show.solo{grid-template-columns:auto}
