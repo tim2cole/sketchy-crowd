@@ -53,7 +53,7 @@ function render() {
     stage.innerHTML = `<div class="board"><h2>Scores so far</h2>${list(sorted.map(p => `<div class="row">${face(p)}<span>${esc(p.name)}</span><div class="bar" style="background:${esc(p.color)};width:${p.score / top * 100}%">${p.score}</div></div>`).join(''))}</div>`;
   } else if (s.phase === 'final') {
     const win = sorted.filter(p => p.score === sorted[0].score);
-    stage.innerHTML = `<div class="finale"><div class="left"><div class="champ">${win.slice(0, 2).map(face).join('')}<h1>${win.length > 2 ? `A ${win.length}-way tie!` : win.map(p => esc(p.name)).join(' and ') + (win.length > 1 ? ' win!' : ' wins!')}</h1></div>${list(sorted.map(p => `<div class="row">${face(p)}<span>${esc(p.name)}</span><b>${p.score}</b></div>`).join(''))}<button class="big" id="again">Play again</button></div><div class="wall"></div></div>`;
+    stage.innerHTML = `<div class="finale"><div class="left"><div class="champ">${win.slice(0, 2).map(face).join('')}<h1 class="${win.length === 2 ? 'duo' : ''}">${win.length > 2 ? `A ${win.length}-way tie!` : win.map(p => esc(p.name)).join(' and ') + (win.length > 1 ? ' win!' : ' wins!')}</h1></div>${list(sorted.map(p => `<div class="row">${face(p)}<span>${esc(p.name)}</span><b>${p.score}</b></div>`).join(''))}<button class="big" id="again">Play again</button></div><div class="wall"></div></div>`;
     $('#again').onclick = () => net.send({ t: 'again' });
     drawGallery();
   }
