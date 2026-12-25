@@ -4,6 +4,7 @@ import { makeNarrator, shuffle } from './narrator.js';
 
 export const MAX_PLAYERS = 12;
 const MIN_PLAYERS = 2;
+const ROUNDS = 3;
 const OPTIONS = 4;
 const GUESS_MS = 25000;
 const COLORS = ['#e4342b', '#1769d2', '#12894a', '#8a3fc4', '#d9480f', '#0c8599', '#c2255c', '#5c4a1f', '#364fc7', '#5c940d', '#862e9c', '#343a40'];
@@ -16,13 +17,14 @@ const token = () => randomBytes(12).toString('hex');
  * lobby -> intro -> draw -> collect -> (present -> guess -> reveal)* -> scores -> draw ... -> final
  */
 export class Game {
-  constructor(code, { timeScale = 1 } = {}) {
+  constructor(code, { timeScale = 1, rounds = ROUNDS } = {}) {
     this.code = code;
     this.scale = timeScale;
     this.hostKey = token();
     this.host = null;
     this.players = [];
-    this.settings = { rounds: 2, drawSeconds: 80 };
+    this.rounds = rounds;
+    this.settings = { drawSeconds: 80 };
     this.phase = 'lobby';
     this.round = 0;
     this.usedPrompts = new Set();
@@ -43,6 +45,7 @@ export class Game {
     if (this.art && ['present', 'guess', 'reveal'].includes(this.phase)) this.sendArt();
     if (this.phase === 'final') this.sendGallery();
     if (this.pendingLine) conn.send(this.pendingLine);
+    else if (this.phase === 'lobby') this.speak(this.say('lobby'));
   }
 
   join(conn, rawName, tok) {
@@ -94,7 +97,6 @@ export class Game {
       case 'said': return this.said(m.id);
       case 'settings':
         if (this.phase !== 'lobby') return;
-        if ([1, 2, 3].includes(m.rounds)) this.settings.rounds = m.rounds;
         if ([50, 80, 120].includes(m.drawSeconds)) this.settings.drawSeconds = m.drawSeconds;
         return this.broadcast();
       case 'kick': {
@@ -158,7 +160,7 @@ export class Game {
     this.gallery = [];
     this.familyBag = shuffle([...families]);
     for (const p of this.players) p.score = 0;
-    this.narrated('intro', [this.say('welcome'), this.say('rules')].join(' '), 2000, () => this.beginRound());
+    this.narrated('intro', [...this.say('welcome'), ...this.say('rules')], 2000, () => this.beginRound());
   }
 
   again() {
@@ -172,8 +174,8 @@ export class Game {
 
   beginRound() {
     this.round++;
-    const last = this.round === this.settings.rounds && this.round > 1;
-    const lead = this.round === 1 ? '' : last ? this.say('lastRound') + ' ' : this.say('round', { round: this.round }) + ' ';
+    const last = this.round === this.rounds && this.round > 1;
+    const lead = this.round === 1 ? [] : this.say(last ? 'lastRound' : 'round');
     this.assign = new Map();
     for (const p of this.online) {
       if (!this.familyBag.length) this.familyBag = shuffle([...families]);
@@ -185,7 +187,7 @@ export class Game {
     }
     this.someoneFinished = false;
     this.timed('draw', this.settings.drawSeconds * 1000, () => this.collect());
-    this.speak(lead + this.say('draw'));
+    this.speak([...lead, ...this.say('draw')]);
     this.hurry = setTimeout(() => this.speak(this.say('hurry')), (this.settings.drawSeconds - 20) * 1000 * this.scale);
   }
 
@@ -230,14 +232,14 @@ export class Game {
 
   scores() {
     const top = this.leaders;
-    if (this.round >= this.settings.rounds) {
+    if (this.round >= this.rounds) {
       this.narrated('final', this.say(top.length > 1 ? 'finalTie' : 'final', { name: names(top) }), 0, () => {});
       return this.sendGallery();
     }
     this.narrated('scores', this.say(top.length > 1 ? 'scoresTie' : 'scores', { name: names(top) }), 6500, () => this.beginRound());
   }
 
-  get multiplier() { return this.round > 1 && this.round === this.settings.rounds ? 2 : 1; }
+  get multiplier() { return this.round > 1 && this.round === this.rounds ? 2 : 1; }
   get leaders() {
     const best = Math.max(...this.players.map(p => p.score));
     return this.players.filter(p => p.score === best);
@@ -264,14 +266,15 @@ export class Game {
   }
 
   /** A phase that lasts until the TV says Etchy has finished talking (or it plainly never will). */
-  narrated(phase, text, minMs, next) {
+  narrated(phase, parts, minMs, next) {
     this.enter(phase);
     this.next = next;
     this.earliest = Date.now() + minMs * this.scale;
     this.broadcast();
     if (this.art && ['present', 'reveal'].includes(phase)) this.sendArt();
-    this.pendingLine = this.speak(text);
-    this.timer = setTimeout(next, Math.max(minMs, 4000 + text.length * 110) * this.scale);
+    this.pendingLine = this.speak(parts);
+    const letters = parts.reduce((n, p) => n + p.text.length, 0);
+    this.timer = setTimeout(next, Math.max(minMs, 5000 + letters * 130) * this.scale);
   }
 
   said(id) {
@@ -281,8 +284,8 @@ export class Game {
     this.timer = setTimeout(this.next, Math.max(300 * this.scale, this.earliest - Date.now()));
   }
 
-  speak(text) {
-    const msg = { t: 'say', id: ++this.sayId, text };
+  speak(parts) {
+    const msg = { t: 'say', id: ++this.sayId, parts };
     this.host?.send(msg);
     return msg;
   }
@@ -303,7 +306,7 @@ export class Game {
   sendState(conn, me) {
     const { phase, art } = this;
     const s = {
-      t: 'state', phase, code: this.code, round: this.round, settings: this.settings, minPlayers: MIN_PLAYERS,
+      t: 'state', phase, code: this.code, round: this.round, rounds: this.rounds, settings: this.settings, minPlayers: MIN_PLAYERS,
       double: this.multiplier === 2, left: Math.max(0, this.deadline - Date.now()), total: this.total,
       players: this.players.map(p => ({
         id: p.id, name: p.name, color: p.color, face: p.face, score: p.score, on: !!p.conn,

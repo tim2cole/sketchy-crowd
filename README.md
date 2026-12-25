@@ -20,13 +20,14 @@ If phones can't connect, allow Node.js through the computer's firewall, and avoi
 - Everyone draws a different secret prompt at the same time.
 - Each drawing is replayed on the TV. Everyone except the artist picks from 4 options.
 - A right guess scores 500 to 1000, faster is better. The artist scores up to 1000, depending on how many people got it.
-- The last round of a multi-round game is worth double. The game ends with a gallery of every drawing.
+- A game is 3 rounds, and the last is worth double. It ends with a gallery of every drawing.
 
 ## Make it yours
 
 - Prompts: `server/prompts.js`. Each line is a set of similar prompts; the wrong answers come from the same line.
 - Etchy's jokes: `server/narrator.js`.
-- Etchy's voice is the TV browser's own text-to-speech. Pick a voice in the lobby. Browsers without one show captions only.
+- Etchy's voice is recorded, in `public/voice`, so he sounds the same on every device. Each line and prompt has its own clip. Player names appear in his captions but aren't spoken.
+- After changing a prompt or a joke, record the new clips with `tools/record.py` (instructions inside). `npm test` fails if any are missing. Without a clip, that line shows as a caption only.
 
 ## Play over the internet, on Cloudflare
 

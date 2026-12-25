@@ -35,11 +35,12 @@ export function createServer({ timeScale = 1 } = {}) {
         const base = process.env.PUBLIC_URL || `http://${lanAddress()}:${server.address().port}`;
         return res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ base }));
       }
-      const f = FILES[url.pathname];
+      const f = FILES[url.pathname] ?? (/^\/voice\/[a-z0-9-]+\.mp3$/.test(url.pathname) && [url.pathname.slice(1), 'audio/mpeg']);
       if (!f) return res.writeHead(404).end('Not found');
       const body = await readFile(new URL(f[0], PUBLIC));
       res.writeHead(200, { 'content-type': f[1] + (f[1].startsWith('text') ? '; charset=utf-8' : ''), 'cache-control': 'no-cache' }).end(body);
     } catch (e) {
+      if (e.code === 'ENOENT') return res.writeHead(404).end('Not found');
       console.error(e);
       if (!res.headersSent) res.writeHead(500);
       res.end();

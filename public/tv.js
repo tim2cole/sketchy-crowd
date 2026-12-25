@@ -35,7 +35,7 @@ function render() {
   const key = s.phase + s.round + (s.art?.n ?? '');
   const fresh = key !== screen;
   screen = key;
-  $('#where').textContent = s.phase === 'lobby' || s.phase === 'intro' ? '' : `Round ${s.round} of ${s.settings.rounds}${s.double ? ', double points' : ''}${s.art ? `, drawing ${s.art.n} of ${s.art.of}` : ''}`;
+  $('#where').textContent = s.phase === 'lobby' || s.phase === 'intro' ? '' : `Round ${s.round} of ${s.rounds}${s.double ? ', double points' : ''}${s.art ? `, drawing ${s.art.n} of ${s.art.of}` : ''}`;
   $('#roomtag').textContent = s.phase === 'lobby' ? '' : `Room ${s.code}`;
   $('#skip').hidden = ['lobby', 'final'].includes(s.phase);
 
@@ -64,16 +64,12 @@ function lobby(fresh) {
   if (fresh || !$('.lobby')) {
     stage.innerHTML = `<div class="lobby"><div class="ticket">On your phone, go to<br><u>${esc(joinBase.replace(/^https?:\/\//, ''))}</u><img alt="QR code to join" src="/qr.svg?d=${encodeURIComponent(url)}">and enter<div class="code">${esc(s.code)}</div></div>
       <div class="side"><h2 id="count"></h2><div class="crew"></div><div class="sets">
-      <label>Rounds<select id="rounds"><option>1</option><option>2</option><option>3</option></select></label>
-      <label>Drawing time<select id="secs"><option value="50">50 seconds</option><option value="80">80 seconds</option><option value="120">2 minutes</option></select></label>
-      <label>Etchy's voice<select id="voice"></select></label></div><button class="big" id="go">Start the game</button></div></div>`;
-    $('#rounds').onchange = $('#secs').onchange = () => net.send({ t: 'settings', rounds: +$('#rounds').value, drawSeconds: +$('#secs').value });
+      <label>Drawing time<select id="secs"><option value="50">50 seconds</option><option value="80">80 seconds</option><option value="120">2 minutes</option></select></label></div><button class="big" id="go">Start the game</button></div></div>`;
+    $('#secs').onchange = () => net.send({ t: 'settings', drawSeconds: +$('#secs').value });
     $('#go').onclick = () => net.send({ t: 'start' });
     $('.crew').onclick = e => { const b = e.target.closest('[data-id]'); if (b) net.send({ t: 'kick', id: b.dataset.id }); };
-    $('#voice').onchange = e => { store.set('voice', e.target.value, localStorage); speak({ text: "This is my voice now. I sound expensive." }); };
-    voiceMenu();
   }
-  $('#rounds').value = s.settings.rounds; $('#secs').value = s.settings.drawSeconds;
+  $('#secs').value = s.settings.drawSeconds;
   $('#count').textContent = on ? `${on} ${on === 1 ? 'artist' : 'artists'} in the room` : 'Waiting for artists';
   $('.crew').innerHTML = s.players.map(p => `<button class="chip" data-id="${esc(p.id)}" title="Remove ${esc(p.name)}">${face(p)}${esc(p.name)}</button>`).join('');
   $('#go').disabled = on < s.minPlayers;
@@ -134,71 +130,65 @@ setInterval(() => {
   lastTick = n;
 }, 200);
 
-// ---- Etchy's voice ---- the browser's own speech, with captions either way
+// ---- Etchy's voice ---- recorded clips, so he sounds the same on every screen. Captions always show.
 
-const synth = window.speechSynthesis;
-let muted = store.get('muted', localStorage) ?? false, current = null, queued = null, talkTimer;
-const voices = () => (synth?.getVoices() ?? []).filter(v => /^en/i.test(v.lang));
-function voice() {
-  const all = voices(), saved = store.get('voice', localStorage);
-  return all.find(v => v.name === saved)
-    ?? ['Google UK English Male', 'Microsoft Ryan', 'Microsoft George', 'Daniel', 'Arthur'].map(n => all.find(v => v.name.startsWith(n))).find(Boolean)
-    ?? all.find(v => /GB/.test(v.lang)) ?? all[0];
-}
-function voiceMenu() {
-  const m = $('#voice'); if (!m) return;
-  const all = voices(), now = voice();
-  m.innerHTML = all.length ? all.map(v => `<option ${v === now ? 'selected' : ''}>${esc(v.name)}</option>`).join('') : '<option>Captions only on this device</option>';
-  m.disabled = !all.length;
-}
-synth?.addEventListener?.('voiceschanged', voiceMenu);
-
-function hush() { clearTimeout(talkTimer); current = null; synth?.cancel(); document.body.classList.remove('talking'); }
-function speak(m) {
-  if (!opened) { $('#caption').textContent = m.text; queued = m; return; } // browsers stay silent until someone clicks
-  hush();
-  // A few sentences at a time: captions stay readable, and Chrome cuts off long speeches.
-  const parts = [];
-  for (const x of m.text.match(/[^.!?]+[.!?]*\s*/g) ?? [m.text]) {
-    if (parts.length && (parts.at(-1) + x).length < 125) parts[parts.length - 1] += x; else parts.push(x);
+let audio, muted = store.get('muted', localStorage) ?? false, current = null, queued = null;
+const clips = new Map(); // clip id -> promise of decoded audio, or null if it can't be had
+function clip(id) {
+  if (!clips.has(id)) {
+    const p = fetch(`/voice/${id}.mp3`).then(r => { if (!r.ok) throw Error(r.status); return r.arrayBuffer(); }).then(b => audio.decodeAudioData(b))
+      .catch(() => { clips.delete(id); return null; });
+    clips.set(id, p);
   }
+  return clips.get(id);
+}
+const pause = ms => new Promise(r => setTimeout(r, ms));
+
+function hush() { current?.stop?.(); current = null; document.body.classList.remove('talking'); }
+async function speak(m) {
+  if (!opened) { $('#caption').textContent = m.parts[0].text; queued = m; return; } // browsers stay silent until someone clicks
+  hush();
   const me = current = {};
-  document.body.classList.add('talking');
-  const next = () => {
-    clearTimeout(talkTimer);
-    if (current !== me) return;
-    const text = parts.shift()?.trim();
-    if (!text) {
-      document.body.classList.remove('talking');
-      current = null;
-      if (m.id) net.send({ t: 'said', id: m.id });
-      return;
+  if (audio && !muted) for (const p of m.parts) p.clips.forEach(clip); // fetch ahead
+  for (const part of m.parts) {
+    $('#caption').textContent = part.text;
+    document.body.classList.add('talking');
+    let heard = 0;
+    for (const id of part.clips) {
+      if (!audio || muted) break;
+      const buffer = await Promise.race([clip(id), pause(4000)]); // slow network: carry on with captions
+      if (current !== me) return;
+      if (buffer && !muted) { heard++; await play(buffer, me); }
+      if (current !== me) return;
     }
-    $('#caption').textContent = text;
-    const v = voice(), reading = 900 + text.length * 55;
-    let over = false;
-    const finish = () => { if (!over) { over = true; next(); } };
-    me.finish = finish;
-    if (muted || !v) { talkTimer = setTimeout(finish, reading); return; }
-    const u = me.utterance = new SpeechSynthesisUtterance(text); // held so it isn't garbage collected mid-sentence
-    u.voice = v; u.lang = v.lang; u.rate = 1.05; u.pitch = .85;
-    u.onend = finish;
-    u.onerror = () => { if (current === me && !over) { clearTimeout(talkTimer); talkTimer = setTimeout(finish, reading); } };
-    synth.speak(u);
-    talkTimer = setTimeout(finish, 3000 + text.length * 100); // some browsers forget to say they finished
-  };
-  next();
+    if (heard < part.clips.length) await Promise.race([pause(900 + part.text.length * 55), new Promise(r => { me.stop = r; })]);
+    else await pause(150);
+    if (current !== me) return;
+  }
+  hush();
+  net.send({ t: 'said', id: m.id });
+}
+/** Resolves when the clip ends, or when me.stop() is called. */
+function play(buffer, me) {
+  return new Promise(done => {
+    const s = audio.createBufferSource();
+    s.buffer = buffer;
+    s.connect(audio.destination);
+    const late = setTimeout(done, buffer.duration * 1000 + 1500); // in case the device's audio is stuck
+    s.onended = () => { clearTimeout(late); done(); };
+    me.stop = () => { try { s.stop(); } catch { /* not started */ } clearTimeout(late); done(); };
+    s.start();
+  });
 }
 
 const label = () => { $('#mute').textContent = muted ? 'Unmute' : 'Mute'; };
-$('#mute').onclick = () => { muted = !muted; store.set('muted', muted, localStorage); label(); if (muted) { synth?.cancel(); current?.finish(); } };
+$('#mute').onclick = () => { muted = !muted; store.set('muted', muted, localStorage); label(); if (muted) current?.stop?.(); };
 label();
 $('#skip').onclick = () => { hush(); net.send({ t: 'skip' }); };
 $('#full').onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.().catch(() => {});
 
 // ---- sound effects ----
 
-let audio;
 function tune(notes, len = .12) {
   if (!audio || muted) return;
   notes.forEach((f, i) => {
@@ -220,5 +210,4 @@ $('#enter').onclick = () => {
   $('#curtain').remove();
   try { audio = new AudioContext(); } catch { /* no sound on this device */ }
   if (queued) speak(queued);
-  else if (state?.phase === 'lobby') speak({ text: 'Get your phones out, artists. The code is on the screen.' });
 };

@@ -1,3 +1,4 @@
 node_modules
 *.zip
 .wrangler
+__pycache__

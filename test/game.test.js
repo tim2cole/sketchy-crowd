@@ -1,17 +1,18 @@
 import test from 'node:test';
+import { readdirSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { Game, cleanStrokes } from '../server/game.js';
 import { families } from '../server/prompts.js';
+import { recordings, clipId, makeNarrator } from '../server/narrator.js';
 
 const line = [{ c: 1, w: 1, p: [10, 10, 500, 500] }];
 class Conn {
   send(m) { m = JSON.parse(JSON.stringify(m)); (this.log ??= []).push(m); if (m.t === 'state') this.state = m; }
 }
-function room(names, settings = { rounds: 1 }) {
-  const g = new Game('TEST', { timeScale: 1 });
+function room(names, options = { rounds: 1 }) {
+  const g = new Game('TEST', options);
   const tv = new Conn(); g.attachHost(tv);
   const ps = names.map(n => { const c = new Conn(); return { c, p: g.join(c, n).player }; });
-  g.hostMessage({ t: 'settings', ...settings });
   return { g, tv, ps };
 }
 const skipTo = (g, phase) => { for (let i = 0; i < 9 && g.phase !== phase; i++) g.hostMessage({ t: 'skip' }); assert.equal(g.phase, phase); };
@@ -108,4 +109,25 @@ test('bad drawings are rejected or clamped', () => {
   assert.equal(cleanStrokes([{ c: 99, w: 0, p: [1, 1] }]), null);
   assert.equal(cleanStrokes([{ c: 1, w: 0, p: [1, 'x'] }]), null);
   assert.deepEqual(cleanStrokes([{ c: 1, w: 0, p: [-5, 2000], z: 1 }]), [{ c: 1, w: 0, p: [0, 1000] }]);
+});
+
+test('a game is always 3 rounds', () => {
+  const g = new Game('TEST');
+  g.hostMessage({ t: 'settings', rounds: 1 });
+  assert.equal(g.rounds, 3);
+});
+
+test('every line and prompt has a recording, and none are left over', () => {
+  const want = Object.keys(recordings()).sort();
+  const have = readdirSync(new URL('../public/voice/', import.meta.url)).map(f => f.replace('.mp3', '')).sort();
+  assert.deepEqual(have, want, 'run tools/record.py (see README)');
+});
+
+test('names show in captions but never in recordings', () => {
+  const say = makeNarrator(), all = recordings();
+  assert.ok(Object.values(all).every(t => !/[{}|/]/.test(t)));
+  const parts = say('one', { answer: families[0][0], name: 'Zed', who: 'Yan' });
+  assert.match(parts.map(p => p.text).join(' '), /Zed|Yan/);
+  assert.equal(parts[0].clips[1], clipId(families[0][0]));
+  assert.ok(parts.flatMap(p => p.clips).every(c => all[c]));
 });
