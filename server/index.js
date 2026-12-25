@@ -11,7 +11,7 @@ const PUBLIC = new URL('../public/', import.meta.url);
 const FILES = {
   '/': ['index.html', 'text/html'], '/tv': ['tv.html', 'text/html'],
   '/play.js': ['play.js', 'text/javascript'], '/tv.js': ['tv.js', 'text/javascript'], '/shared.js': ['shared.js', 'text/javascript'],
-  '/style.css': ['style.css', 'text/css'], '/titan.woff2': ['titan.woff2', 'font/woff2'], '/nunito.woff2': ['nunito.woff2', 'font/woff2']
+  '/style.css': ['style.css', 'text/css'], '/lobby.mp3': ['lobby.mp3', 'audio/mpeg'], '/titan.woff2': ['titan.woff2', 'font/woff2'], '/nunito.woff2': ['nunito.woff2', 'font/woff2']
 };
 
 /** The address phones on the same wifi can reach. */

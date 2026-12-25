@@ -24,6 +24,7 @@ If phones can't connect, allow Node.js through the computer's firewall, and avoi
 
 ## Make it yours
 
+- Lobby music: an original tune, written as code in `tools/music.py`.
 - Prompts: `server/prompts.js`. Each line is a set of similar prompts; the wrong answers come from the same line.
 - Etchy's jokes: `server/narrator.js`.
 - Etchy's voice is recorded, in `public/voice`, so he sounds the same on every device. Each line and prompt has its own clip. Player names appear in his captions but aren't spoken.

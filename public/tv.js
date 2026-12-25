@@ -13,7 +13,7 @@ const net = connect({
   status: ok => { $('#offline').hidden = ok; },
   message: m => {
     if (m.t === 'hosting') store.set('host', { code: m.code, key: m.key });
-    else if (m.t === 'state') { const prev = state; state = m; left = performance.now() + m.left; base.then(() => { if (state === m) { render(); sounds(prev, m); } }); }
+    else if (m.t === 'state') { const prev = state; state = m; left = performance.now() + m.left; base.then(() => { if (state === m) { render(); sounds(prev, m); music(); } }); }
     else if (m.t === 'art') { art = m.strokes; base.then(drawArt); }
     else if (m.t === 'gallery') { gallery = m.items; base.then(drawGallery); }
     else if (m.t === 'say') speak(m);
@@ -24,7 +24,7 @@ const net = connect({
   }
 });
 
-function stopped(text) { net.stop(); hush(); $('#offline').textContent = text; $('#offline').hidden = false; }
+function stopped(text) { net.stop(); state = null; hush(); $('#offline').textContent = text; $('#offline').hidden = false; }
 
 // ---- screens ----
 
@@ -141,11 +141,12 @@ function clip(id) {
 }
 const pause = ms => new Promise(r => setTimeout(r, ms));
 
-function hush() { current?.stop?.(); current = null; document.body.classList.remove('talking'); }
+function hush() { current?.stop?.(); current = null; document.body.classList.remove('talking'); music(); }
 async function speak(m) {
   if (!opened) { $('#caption').textContent = m.parts[0].text; queued = m; return; } // browsers stay silent until someone clicks
   hush();
   const me = current = {};
+  music();
   if (audio && !muted) for (const p of m.parts) p.clips.forEach(clip); // fetch ahead
   for (const part of m.parts) {
     $('#caption').textContent = part.text;
@@ -179,10 +180,30 @@ function play(buffer, me) {
 }
 
 const label = () => { $('#mute').textContent = muted ? 'Unmute' : 'Mute'; };
-$('#mute').onclick = () => { muted = !muted; store.set('muted', muted, localStorage); label(); if (muted) current?.stop?.(); };
+$('#mute').onclick = () => { muted = !muted; store.set('muted', muted, localStorage); label(); music(); if (muted) current?.stop?.(); };
 label();
 $('#skip').onclick = () => { hush(); net.send({ t: 'skip' }); };
 $('#full').onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.().catch(() => {});
+
+// ---- lobby music ---- loops in the lobby, dips under Etchy, fades out when the game starts
+
+const LOOP = 1344000 / 44100; // seconds, from tools/music.py
+let tuneGain, tuneLoading;
+function music() {
+  const want = !audio || muted || state?.phase !== 'lobby' ? 0 : current ? .12 : .4;
+  if (want && !tuneLoading) {
+    tuneLoading = fetch('/lobby.mp3').then(r => r.arrayBuffer()).then(b => audio.decodeAudioData(b)).then(buffer => {
+      tuneGain = audio.createGain();
+      tuneGain.gain.value = 0;
+      tuneGain.connect(audio.destination);
+      const s = audio.createBufferSource();
+      s.buffer = buffer; s.loop = true; s.loopStart = .5; s.loopEnd = .5 + LOOP;
+      s.connect(tuneGain); s.start();
+      music();
+    }).catch(() => { tuneLoading = null; });
+  }
+  tuneGain?.gain.setTargetAtTime(want, audio.currentTime, muted ? .02 : .35);
+}
 
 // ---- sound effects ----
 
