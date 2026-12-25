@@ -35,27 +35,31 @@ export function paint(canvas, strokes, limit = Infinity) {
   }
 }
 
-/** WebSocket that keeps reconnecting. hello() is sent each time it opens. */
-export function connect({ hello, message, status }) {
+/** WebSocket that keeps reconnecting. room() is the code to connect to; hello() is sent each time it opens. */
+export function connect({ room, hello, message, status }) {
   let ws, stopped = false, tries = 0, timer;
   const open = () => {
     clearTimeout(timer);
-    ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
+    const code = room();
+    ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws${code ? '?code=' + encodeURIComponent(code) : ''}`);
     const mine = ws;
     ws.onopen = () => { tries = 0; status(true); const h = hello(); if (h) api.send(h); };
     ws.onmessage = e => message(JSON.parse(e.data));
     ws.onclose = () => {
       if (stopped || mine !== ws) return;
       status(false);
+      if (room() === null) return; // nothing to go back to
       timer = setTimeout(open, Math.min(4000, 400 * 2 ** tries++));
     };
   };
   const api = {
-    send: o => { if (ws.readyState === 1) ws.send(JSON.stringify(o)); return ws.readyState === 1; },
-    stop: () => { stopped = true; ws.close(); }
+    send: o => { if (ws?.readyState === 1) ws.send(JSON.stringify(o)); return ws?.readyState === 1; },
+    reopen: () => { const old = ws; open(); old?.close(); },
+    stop: () => { stopped = true; ws?.close(); }
   };
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && !stopped && ws.readyState > 1) open(); });
-  open();
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && !stopped && ws?.readyState > 1) open(); });
+  setInterval(() => { if (!stopped && ws?.readyState === 1) api.send({ t: 'hi' }); }, 10000); // lets the server notice phones that vanish
+  if (room() !== null) open();
   return api;
 }
 

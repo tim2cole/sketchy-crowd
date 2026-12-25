@@ -8,6 +8,7 @@ const base = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)
   ? fetch('/lan').then(r => r.json()).then(j => { joinBase = j.base; }).catch(() => {}) : Promise.resolve();
 
 const net = connect({
+  room: () => store.get('host')?.code ?? '',
   hello: () => ({ t: 'host', ...store.get('host') }),
   status: ok => { $('#offline').hidden = ok; },
   message: m => {
@@ -16,9 +17,14 @@ const net = connect({
     else if (m.t === 'art') { art = m.strokes; base.then(drawArt); }
     else if (m.t === 'gallery') { gallery = m.items; base.then(drawGallery); }
     else if (m.t === 'say') speak(m);
-    else if (m.t === 'replaced') { net.stop(); hush(); $('#offline').textContent = 'This game is open on another screen.'; $('#offline').hidden = false; }
+    else if (m.t === 'moved') { store.set('host', null); net.reopen(); } // that code is taken: ask for a new room
+    else if (m.t === 'replaced') stopped('This game is open on another screen.');
+    else if (m.t === 'closed') { store.set('host', null); stopped('This room closed after sitting idle. Reload the page for a new one.'); }
+    else if (m.t === 'error') stopped(m.text);
   }
 });
+
+function stopped(text) { net.stop(); hush(); $('#offline').textContent = text; $('#offline').hidden = false; }
 
 // ---- screens ----
 

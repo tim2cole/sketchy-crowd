@@ -11,16 +11,19 @@ if (session && $('#code').value && $('#code').value !== session.code) session = 
 if ($('#code').value) $('#name').focus();
 
 const net = connect({
+  room: () => session?.code ?? null, // phones connect once they have a code
   hello: () => session && { t: 'join', ...session },
   status: ok => { $('#offline').hidden = ok || !session; if (ok && session) dirty = true; },
   message: m => {
     if (m.t === 'joined') {
       session = { ...session, code: m.code, token: m.token };
       store.set('player', session);
+      $('#error').textContent = '';
       restored = m.sketch;
     } else if (m.t === 'state') { state = m; left = performance.now() + m.left; render(); }
     else if (m.t === 'error') { forget(m.text); }
     else if (m.t === 'kicked') { net.stop(); ended('You were removed from the room'); }
+    else if (m.t === 'closed') { net.stop(); ended('This room closed'); }
     else if (m.t === 'replaced') { net.stop(); ended('You joined from another screen'); }
   }
 });
@@ -47,7 +50,8 @@ $('#join').onsubmit = e => {
   $('#error').textContent = '';
   store.set('name', name, localStorage);
   session = { code, name };
-  if (!net.send({ t: 'join', ...session })) $('#error').textContent = 'Connecting. One moment…';
+  $('#error').textContent = 'Connecting…';
+  net.reopen(); // each room has its own connection
 };
 
 // ---- screens ----

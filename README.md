@@ -2,7 +2,7 @@
 
 A party drawing game. One big screen, everyone's phones, and Sketchy Etchy, a pencil who narrates and judges you all.
 
-## Play
+## Play at home, on your own wifi
 
 You need [Node.js](https://nodejs.org) 18 or newer on the computer that runs the game.
 
@@ -28,10 +28,22 @@ If phones can't connect, allow Node.js through the computer's firewall, and avoi
 - Etchy's jokes: `server/narrator.js`.
 - Etchy's voice is the TV browser's own text-to-speech. Pick a voice in the lobby. Browsers without one show captions only.
 
-## Play over the internet
+## Play over the internet, on Cloudflare
 
-Run it on any host that supports Node.js and WebSockets, as **one** instance (rooms live in memory, so a restart ends games).
-It listens on `PORT` (default 3000). Set `PUBLIC_URL` if phones should use a different address from the TV.
+The game also runs as a Cloudflare Worker, so players can join from any network. Each room is its own Durable Object.
+
+From the Cloudflare dashboard: **Workers & Pages → Create application**, import this GitHub repository, keep the name `sketchy-crowd` and the default deploy command (`npx wrangler deploy`), and deploy. Later pushes to `main` redeploy by themselves.
+
+Or from a terminal:
+
+    npx wrangler login
+    npm run deploy
+
+Then open `https://<your worker address>/tv` on the TV. The QR code points phones to the right place.
+
+- Deploying while people are playing ends their game, because rooms live in memory.
+- A room closes after 30 minutes with no activity, so a forgotten TV tab doesn't use up your allowance.
+- `npm run dev` runs the Worker version on your own computer.
 
 ## Tests
 

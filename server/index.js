@@ -5,14 +5,14 @@ import { pathToFileURL } from 'node:url';
 import { WebSocketServer } from 'ws';
 import QRCode from 'qrcode';
 import { Game } from './game.js';
+import { openSession, newCode, qrOptions } from './session.js';
 
 const PUBLIC = new URL('../public/', import.meta.url);
 const FILES = {
-  '/': ['play.html', 'text/html'], '/tv': ['tv.html', 'text/html'],
+  '/': ['index.html', 'text/html'], '/tv': ['tv.html', 'text/html'],
   '/play.js': ['play.js', 'text/javascript'], '/tv.js': ['tv.js', 'text/javascript'], '/shared.js': ['shared.js', 'text/javascript'],
   '/style.css': ['style.css', 'text/css'], '/titan.woff2': ['titan.woff2', 'font/woff2'], '/nunito.woff2': ['nunito.woff2', 'font/woff2']
 };
-const LETTERS = 'BCDFGHJKLMNPQRSTVWXZ'; // no vowels, so no accidental words
 
 /** The address phones on the same wifi can reach. */
 function lanAddress() {
@@ -28,7 +28,7 @@ export function createServer({ timeScale = 1 } = {}) {
     const url = new URL(req.url, 'http://x');
     try {
       if (url.pathname === '/qr.svg') {
-        const svg = await QRCode.toString((url.searchParams.get('d') || '').slice(0, 300) || ' ', { type: 'svg', margin: 1, color: { dark: '#221c35', light: '#ffffff' } });
+        const svg = await QRCode.toString((url.searchParams.get('d') || '').slice(0, 300) || ' ', qrOptions);
         return res.writeHead(200, { 'content-type': 'image/svg+xml' }).end(svg);
       }
       if (url.pathname === '/lan') {
@@ -46,48 +46,27 @@ export function createServer({ timeScale = 1 } = {}) {
     }
   });
 
-  const newCode = () => {
-    let c;
-    do c = Array.from({ length: 4 }, () => LETTERS[Math.floor(Math.random() * LETTERS.length)]).join(''); while (rooms.has(c));
-    return c;
-  };
-
   const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 600 * 1024 });
   wss.on('connection', ws => {
     const conn = { send: o => ws.readyState === 1 && ws.send(JSON.stringify(o)) };
-    let game = null, player = null;
+    const session = openSession(conn, {
+      findRoom: code => rooms.get(code),
+      openRoom: m => {
+        const old = rooms.get(m.code);
+        if (old && old.hostKey === m.key) return old;
+        if (rooms.size >= 500) return { error: 'Too many games are running. Try again soon.' };
+        let code;
+        do code = newCode(); while (rooms.has(code));
+        const game = new Game(code, { timeScale });
+        rooms.set(code, game);
+        return game;
+      }
+    });
     ws.alive = true;
     ws.on('pong', () => { ws.alive = true; });
     ws.on('error', () => {});
-    ws.on('close', () => game?.leave(conn));
-    ws.on('message', data => {
-      let m;
-      try { m = JSON.parse(data); } catch { return; }
-      if (!m || typeof m !== 'object') return;
-      try {
-        if (game) {
-          if (player) { if (player.conn === conn) game.playerMessage(player, m); }
-          else if (game.host === conn) game.hostMessage(m);
-          return;
-        }
-        if (m.t === 'host') {
-          const old = rooms.get(m.code);
-          if (old && old.hostKey === m.key) game = old;
-          else {
-            if (rooms.size >= 500) return conn.send({ t: 'error', text: 'Too many games are running. Try again soon.' });
-            game = new Game(newCode(), { timeScale });
-            rooms.set(game.code, game);
-          }
-          game.attachHost(conn);
-        } else if (m.t === 'join') {
-          const g = rooms.get(String(m.code ?? '').toUpperCase());
-          if (!g) return conn.send({ t: 'error', text: "No game has that code. Check the TV.", gone: true });
-          const r = g.join(conn, m.name, m.token);
-          if (r.error) return conn.send({ t: 'error', text: r.error });
-          game = g; player = r.player;
-        }
-      } catch (e) { console.error('Message failed:', m.t, e); }
-    });
+    ws.on('close', session.close);
+    ws.on('message', session.message);
   });
 
   const sweep = setInterval(() => {
